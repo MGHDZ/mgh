@@ -1,4 +1,4 @@
-const CACHE_NAME = "number-rush-v1";
+const CACHE_NAME = "number-rush-v2";
 const CORE_FILES = [
   "./",
   "./index.html",

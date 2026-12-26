@@ -545,10 +545,12 @@
       sound: true,
       music: false,
       musicContext: null,
+      soundContext: null,
       musicTimer: null,
       musicStep: 0,
       arabicVoice: true,
       voiceReady: false,
+      activeUtterance: null,
       timer: null
     };
 
@@ -581,28 +583,53 @@
     function getArabicVoice() {
       if (!("speechSynthesis" in window)) return null;
       const voices = window.speechSynthesis.getVoices();
-      return voices.find(voice => /^ar([-_]|$)/i.test(voice.lang))
-        || voices.find(voice => /^ar\b/i.test(voice.lang))
-        || voices.find(voice => /Arabic|العربية/i.test(voice.name))
-        || null;
+      const arabicVoices = voices.filter(voice =>
+        /^ar([-_]|$)/i.test(voice.lang)
+        || /^ar\b/i.test(voice.lang)
+        || /Arabic|العربية/i.test(voice.name)
+      );
+
+      return arabicVoices.sort((a, b) => {
+        const quality = voice => {
+          const name = `${voice.name} ${voice.lang}`.toLowerCase();
+          let score = voice.localService ? 2 : 0;
+          if (/natural|premium|enhanced|neural/.test(name)) score += 4;
+          if (/google|microsoft|apple/.test(name)) score += 2;
+          if (/^(ar-sa|ar-eg|ar-ae)/i.test(voice.lang)) score += 1;
+          return score;
+        };
+        return quality(b) - quality(a);
+      })[0] || null;
     }
 
     function speakArabic(text, onfinish) {
       if (!state.arabicVoice) return null;
-      const arabicVoice = getArabicVoice();
-      if (!arabicVoice) return null;
       if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return null;
+      const arabicVoice = getArabicVoice();
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       if (arabicVoice) utterance.voice = arabicVoice;
-      utterance.lang = "ar";
-      utterance.rate = 0.8;
-      utterance.pitch = 1;
-      utterance.volume = 1;
-      utterance.onend = onfinish;
-      utterance.onerror = onfinish;
+      utterance.lang = arabicVoice?.lang || "ar-SA";
+      utterance.rate = 0.86;
+      utterance.pitch = 1.03;
+      utterance.volume = 0.92;
+      state.activeUtterance = utterance;
+
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        if (state.activeUtterance === utterance) state.activeUtterance = null;
+        onfinish?.();
+      };
+      utterance.onend = finish;
+      utterance.onerror = finish;
       window.speechSynthesis.resume();
       window.speechSynthesis.speak(utterance);
+
+      setTimeout(() => {
+        if (state.activeUtterance === utterance) finish();
+      }, Math.max(3000, text.length * 180));
       return utterance;
     }
 
@@ -612,6 +639,7 @@
       let index = 0;
       const fallback = new Audio();
       fallback.preload = "auto";
+      fallback.volume = 0.92;
       const finish = () => onfinish?.();
       const playNext = () => {
         if (index >= parts.length) {
@@ -655,10 +683,48 @@
       return "على";
     }
 
+    function arabicNumberText(number) {
+      if (!Number.isFinite(number)) return "";
+      number = Math.trunc(number);
+      if (number < 0) return `سالب ${arabicNumberText(-number)}`;
+      if (number === 0) return "صفر";
+
+      const units = ["", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة"];
+      const tens = ["", "عشرة", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون"];
+      const teens = ["عشرة", "أحد عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر", "خمسة عشر", "ستة عشر", "سبعة عشر", "ثمانية عشر", "تسعة عشر"];
+
+      const underHundred = value => {
+        if (value < 10) return units[value];
+        if (value < 20) return teens[value - 10];
+        const ones = value % 10;
+        const ten = tens[Math.floor(value / 10)];
+        return ones ? `${units[ones]} و${ten}` : ten;
+      };
+
+      if (number < 100) return underHundred(number);
+      if (number < 1000) {
+        const hundreds = ["", "مائة", "مائتان", "ثلاثمائة", "أربعمائة", "خمسمائة", "ستمائة", "سبعمائة", "ثمانمائة", "تسعمائة"];
+        const hundredsPart = hundreds[Math.floor(number / 100)];
+        const rest = underHundred(number % 100);
+        return rest ? `${hundredsPart} و${rest}` : hundredsPart;
+      }
+      if (number < 1000000) {
+        const thousands = Math.floor(number / 1000);
+        const thousandName = thousands === 1
+          ? "ألف"
+          : thousands === 2
+            ? "ألفان"
+            : `${arabicNumberText(thousands)} آلاف`;
+        const rest = arabicNumberText(number % 1000);
+        return rest ? `${thousandName} و${rest}` : thousandName;
+      }
+      return String(number);
+    }
+
     function readProblem(a, b, op) {
       const operatorPart = op === "+" ? "plus" : op === "-" ? "minus" : op === "×" ? "times" : "divide";
       speakWithFallback(
-        `السؤال: ${a} ${arabicOperator(op)} ${b}. ما الجواب؟`,
+        `السؤال: ${arabicNumberText(a)} ${arabicOperator(op)} ${arabicNumberText(b)}. ما الجواب؟`,
         ["question", `number-${a}`, operatorPart, `number-${b}`, "what-answer"],
         null
       );
@@ -740,15 +806,20 @@
       if (!state.sound) return;
       try {
         const duration = 0.4;
-        const context = new AudioContext();
+        const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextConstructor) return;
+        const context = state.soundContext || new AudioContextConstructor();
+        state.soundContext = context;
+        context.resume?.();
         const oscillator = context.createOscillator();
         const gain = context.createGain();
         oscillator.connect(gain);
         gain.connect(context.destination);
         oscillator.frequency.value = ok ? 520 : 180;
         oscillator.type = ok ? "sine" : "triangle";
-        gain.gain.setValueAtTime(.08, context.currentTime);
-        gain.gain.exponentialRampToValueAtTime(.001, context.currentTime + duration);
+        gain.gain.setValueAtTime(.0001, context.currentTime);
+        gain.gain.exponentialRampToValueAtTime(.065, context.currentTime + .012);
+        gain.gain.exponentialRampToValueAtTime(.0001, context.currentTime + duration);
         oscillator.start();
         oscillator.stop(context.currentTime + duration);
       } catch (_) {}
@@ -842,7 +913,7 @@
         void els.card.offsetWidth;
         els.card.classList.add("shake");
         speakThenNextProblem(
-          `إجابة خاطئة. الإجابة الصحيحة هي ${state.solution}.`,
+          `إجابة خاطئة. الإجابة الصحيحة هي ${arabicNumberText(state.solution)}.`,
           ["wrong", "correct-answer", `number-${state.solution}`]
         );
       }
@@ -920,7 +991,7 @@
       els.startButton.textContent = "Play again";
       els.overlay.classList.remove("hidden");
       speakWithFallback(
-        `انتهى الوقت. سجلت ${state.score} نقطة، مع ${state.correct} إجابة صحيحة.`,
+        `انتهى الوقت. سجلت ${arabicNumberText(state.score)} نقطة، مع ${arabicNumberText(state.correct)} إجابة صحيحة.`,
         ["time-ended", "scored", `number-${state.score}`, "points", "with", `number-${state.correct}`, "answers"]
       );
     }
