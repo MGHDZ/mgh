@@ -1,6 +1,6 @@
 {
-  "name": "MGHDZ1",
-  "short_name": "MGHDZ1",
+  "name": "mghdz14",
+  "short_name": "mghdz14",
   "description": "A fast mental arithmetic game with Arabic voice prompts.",
   "start_url": "./",
   "scope": "./",
