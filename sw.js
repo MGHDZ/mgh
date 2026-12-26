@@ -1,9 +1,11 @@
-const CACHE_NAME = "number-rush-v2";
+const CACHE_NAME = "number-rush-v3";
 const CORE_FILES = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./icon.svg"
+  "./icon.svg",
+  "./icon-192.png",
+  "./icon-512.png"
 ];
 
 self.addEventListener("install", event => {
