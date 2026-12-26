@@ -1,4 +1,4 @@
-const CACHE_NAME = "number-rush-v3";
+const CACHE_NAME = "mghdz1-v1";
 const CORE_FILES = [
   "./",
   "./index.html",
