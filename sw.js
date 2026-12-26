@@ -1,4 +1,4 @@
-const CACHE_NAME = "mghdz14-v2";
+const CACHE_NAME = "mghdz14-v3";
 const CORE_FILES = [
   "./",
   "./index.html",
