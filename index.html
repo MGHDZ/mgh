@@ -451,7 +451,6 @@
         <span>mghdz14</span>
       </div>
       <div class="top-actions">
-        <button class="icon-button" id="installButton" aria-label="Install game" title="تثبيت اللعبة" hidden>↓</button>
         <button class="icon-button" id="soundButton" aria-label="Toggle sound">♪</button>
         <button class="icon-button" id="voiceButton" aria-label="Toggle Arabic voice assistant" title="المساعد الصوتي العربي">مـ</button>
         <button class="icon-button" id="restartButton" aria-label="Restart game">↻</button>
@@ -1016,28 +1015,6 @@
         ["voice-on"]
       );
       else window.speechSynthesis?.cancel();
-    });
-
-    let installPrompt = null;
-    const installButton = document.getElementById("installButton");
-    window.addEventListener("beforeinstallprompt", event => {
-      event.preventDefault();
-      installPrompt = event;
-      installButton.hidden = false;
-    });
-    installButton.addEventListener("click", async () => {
-      if (!installPrompt) {
-        alert("للتثبيت، افتح قائمة المتصفح واختر \"تثبيت التطبيق\" أو \"إضافة إلى الشاشة الرئيسية\".");
-        return;
-      }
-      installPrompt.prompt();
-      await installPrompt.userChoice;
-      installPrompt = null;
-      installButton.hidden = true;
-    });
-    window.addEventListener("appinstalled", () => {
-      installPrompt = null;
-      installButton.hidden = true;
     });
 
     if ("serviceWorker" in navigator) {
